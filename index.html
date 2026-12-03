@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>GeoDash Clone</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a12;
+    color: #fff;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  #game-container {
+    position: relative;
+    box-shadow: 0 0 40px rgba(0,200,255,0.3);
+    border: 3px solid #1a3a5c;
+    border-radius: 8px;
+  }
+  canvas {
+    display: block;
+    background: #0d1117;
+  }
+  #ui {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+  }
+  .menu, .overlay {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(5,8,15,0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    z-index: 10;
+  }
+  .hidden { display: none !important; }
+  h1 {
+    font-size: 42px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    background: linear-gradient(90deg, #00e5ff, #7c4dff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+  h2 { font-size: 22px; margin-bottom: 20px; color: #aaa; }
+  .btn {
+    background: linear-gradient(135deg, #1e88e5, #0d47a1);
+    border: none;
+    color: white;
+    padding: 12px 32px;
+    margin: 6px;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+    min-width: 200px;
+  }
+  .btn:hover { transform: scale(1.05); box-shadow: 0 0 20px rgba(30,136,229,0.5); }
+  .btn.secondary { background: linear-gradient(135deg, #424242, #212121); }
+  .btn.danger { background: linear-gradient(135deg, #e53935, #b71c1c); }
+  .btn.success { background: linear-gradient(135deg, #43a047, #1b5e20); }
+  .level-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 20px 0;
+  }
+  .level-btn {
+    width: 90px; height: 90px;
+    background: #1a237e;
+    border: 2px solid #3949ab;
+    border-radius: 12px;
+    color: white;
+    font-size: 20px;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .level-btn:hover { background: #283593; }
+  .level-btn.locked { opacity: 0.4; cursor: not-allowed; }
+  .level-btn .stars { font-size: 12px; color: #ffd740; margin-top: 4px; }
+  #hud {
+    position: absolute;
+    top: 12px; left: 12px;
+    font-size: 16px;
+    text-shadow: 0 1px 3px #000;
+    z-index: 5;
+  }
+  #progress-bar {
+    position: absolute;
+    bottom: 0; left: 0; height: 6px;
+    background: linear-gradient(90deg, #00e5ff, #7c4dff);
+    transition: width 0.05s linear;
+    z-index: 5;
+  }
+  .icon-preview {
+    width: 64px; height: 64px;
+    margin: 10px;
+    border: 2px solid #555;
+    border-radius: 8px;
+  }
+  .color-picker {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 320px;
+    margin: 12px 0;
+  }
+  .color-swatch {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid transparent;
+  }
+  .color-swatch.selected { border-color: white; transform: scale(1.2); }
+  .editor-toolbar {
+    position: absolute;
+    top: 8px; left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    background: rgba(0,0,0,0.7);
+    padding: 8px;
+    border-radius: 8px;
+    z-index: 20;
+  }
+  .tool-btn {
+    width: 40px; height: 40px;
+    border: 2px solid #555;
+    background: #222;
+    color: white;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 18px;
+  }
+  .tool-btn.active { border-color: #00e5ff; background: #003344; }
+  #music-toggle { position:absolute; right:12px; top:44px; z-index:6; pointer-events:auto; background:#101b32; color:#fff; border:1px solid #456; border-radius:6px; padding:6px 10px; cursor:pointer; }
+  #attempt-counter {
+    position: absolute;
+    top: 12px; right: 12px;
+    font-size: 18px;
+    font-weight: bold;
+    z-index: 5;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="c" width="960" height="540"></canvas>
+  <div id="ui">
+    <div id="hud" class="hidden"></div>
+    <div id="attempt-counter" class="hidden">Attempt 1</div>
+    <div id="progress-bar" class="hidden"></div>
+    <button id="music-toggle" class="hidden" onclick="toggleMusic()">♫ Music: On</button>
+
+    <!-- MAIN MENU -->
+    <div id="main-menu" class="menu">
+      <h1>GEODASH</h1>
+      <h2>Open Source Clone</h2>
+      <button class="btn" onclick="showLevelSelect()">Play Levels</button>
+      <button class="btn secondary" onclick="openIconKit()">Icon Kit</button>
+      <button class="btn secondary" onclick="openEditor()">Level Editor</button>
+      <button class="btn secondary" onclick="showCustomLevels()">My Levels</button>
+    </div>
+
+    <!-- LEVEL SELECT -->
+    <div id="level-select" class="menu hidden">
+      <h1>Select Level</h1>
+      <div class="level-grid" id="level-grid"></div>
+      <button class="btn secondary" onclick="showMainMenu()">Back</button>
+    </div>
+
+    <!-- ICON KIT -->
+    <div id="icon-kit" class="menu hidden">
+      <h1>Icon Kit</h1>
+      <canvas id="icon-preview" class="icon-preview" width="64" height="64"></canvas>
+      <p>Primary Color</p>
+      <div class="color-picker" id="primary-colors"></div>
+      <p>Secondary Color</p>
+      <div class="color-picker" id="secondary-colors"></div>
+      <p style="margin-top:12px">Shape</p>
+      <div>
+        <button class="btn secondary" style="min-width:80px" onclick="setShape(0)">Cube</button>
+        <button class="btn secondary" style="min-width:80px" onclick="setShape(1)">Circle</button>
+        <button class="btn secondary" style="min-width:80px" onclick="setShape(2)">Diamond</button>
+        <button class="btn secondary" style="min-width:80px" onclick="setShape(3)">Triangle</button>
+        <button class="btn secondary" style="min-width:80px" onclick="setShape(4)">Hexagon</button>
+      </div>
+      <button class="btn success" style="margin-top:20px" onclick="saveIcon(); showMainMenu()">Save & Back</button>
+    </div>
+
+    <!-- CUSTOM LEVELS -->
+    <div id="custom-levels" class="menu hidden">
+      <h1>My Levels</h1>
+      <div id="custom-list" style="max-height:300px;overflow-y:auto;width:80%;text-align:center"></div>
+      <button class="btn secondary" onclick="showMainMenu()">Back</button>
+    </div>
+
+    <!-- PAUSE / DEATH / COMPLETE -->
+    <div id="pause-menu" class="overlay hidden">
+      <h1 id="pause-title">Paused</h1>
+      <p id="pause-stats" style="margin:12px 0;color:#aaa"></p>
+      <button class="btn" onclick="resumeGame()">Resume</button>
+      <button class="btn secondary" onclick="retryLevel()">Retry</button>
+      <button class="btn secondary" onclick="exitToMenu()">Exit to Menu</button>
+    </div>
+
+    <!-- EDITOR TOOLBAR (shown only in editor) -->
+    <div id="editor-ui" class="hidden">
+      <div class="editor-toolbar">
+        <button class="tool-btn active" data-tool="block" title="Block">■</button>
+        <button class="tool-btn" data-tool="spike" title="Spike">▲</button>
+        <button class="tool-btn" data-tool="orb" title="Yellow Orb">●</button>
+        <button class="tool-btn" data-tool="pad" title="Yellow Pad">═</button>
+        <button class="tool-btn" data-tool="gravity" title="Gravity Portal">⇅</button>
+        <button class="tool-btn" data-tool="shipPortal" title="Ship Portal">➤</button>
+        <button class="tool-btn" data-tool="erase" title="Erase">✕</button>
+        <button class="btn success" style="min-width:100px;padding:8px" onclick="playTestEditor()">Playtest</button>
+        <button class="btn" style="min-width:80px;padding:8px" onclick="saveCustomLevel()">Save</button>
+        <button class="btn secondary" style="min-width:80px;padding:8px" onclick="exitEditor()">Exit</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== CONSTANTS & STATE =====================
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const BLOCK = 40; // pixels per block unit
+const GRAVITY = 0.55;
+const JUMP_V = -11.8;
+const PLAYER_SIZE = 32;
+const CAM_LERP = 0.12;
+
+let state = 'menu'; // menu, playing, paused, dead, complete, editor, playtest
+let player = null;
+let camera = { x: 0, y: 0 };
+let levelData = null;
+let objects = [];
+let attempt = 1;
+let progress = 0;
+let keys = {};
+let mouse = { x: 0, y: 0, down: false };
+let currentLevelId = 0;
+let isPractice = false;
+let checkpoints = [];
+let lastTime = 0;
+let particles = [];
+let icon = { primary: '#00e5ff', secondary: '#7c4dff', shape: 0, trail: '#ffffff' };
+let audioCtx=null,musicEnabled=true,musicStep=0,nextMusicTime=0;
+let activePalette=['#07152c','#102b55','#00d9ff','#7658ff'];
+let editorTool = 'block';
+let editorObjects = [];
+let customLevels = JSON.parse(localStorage.getItem('geodash_customs') || '[]');
+let unlocked = JSON.parse(localStorage.getItem('geodash_unlocked') || '[0]');
+
+// ===================== LEVEL DATA (approximations of first 6) =====================
+// Format: array of {type, x, y, w?, h?}  x/y in blocks
+const LEVELS = [
+  // 1. Stereo Madness-ish (easy cube intro)
+  {
+    name: "Stereo Madness",
+    length: 120,
+    objects: [
+      // ground
+      ...Array.from({length:30}, (_,i)=>({type:'block',x:i*2,y:10,w:2,h:1})),
+      // spikes and platforms
+      {type:'spike',x:12,y:9}, {type:'spike',x:13,y:9},
+      {type:'block',x:18,y:8,w:3,h:1}, {type:'spike',x:22,y:9},
+      {type:'block',x:26,y:7,w:4,h:1},
+      {type:'spike',x:32,y:9}, {type:'spike',x:33,y:9}, {type:'spike',x:34,y:9},
+      {type:'block',x:38,y:8,w:2,h:1}, {type:'block',x:42,y:6,w:3,h:1},
+      {type:'pad',x:48,y:9}, {type:'block',x:52,y:5,w:4,h:1},
+      {type:'spike',x:58,y:9}, {type:'orb',x:62,y:7},
+      {type:'block',x:66,y:8,w:3,h:1}, {type:'spike',x:70,y:9},
+      {type:'block',x:74,y:6,w:2,h:1}, {type:'block',x:78,y:4,w:3,h:1},
+      {type:'pad',x:84,y:9}, {type:'spike',x:88,y:9},
+      {type:'block',x:92,y:7,w:4,h:1}, {type:'orb',x:98,y:5},
+      {type:'block',x:104,y:8,w:5,h:1},
+      {type:'spike',x:112,y:9}, {type:'spike',x:113,y:9},
+      {type:'block',x:116,y:6,w:4,h:1},
+      // end
+      {type:'block',x:122,y:9,w:6,h:2}
+    ]
+  },
+  // 2. Back On Track-ish
+  {
+    name: "Back On Track",
+    length: 130,
+    objects: [
+      ...Array.from({length:35}, (_,i)=>({type:'block',x:i*2,y:10,w:2,h:1})),
+      {type:'spike',x:10,y:9}, {type:'pad',x:14,y:9},
+      {type:'block',x:18,y:7,w:3,h:1}, {type:'spike',x:22,y:9},
+      {type:'block',x:26,y:5,w:2,h:1}, {type:'orb',x:30,y:4},
+      {type:'block',x:34,y:8,w:4,h:1}, {type:'spike',x:40,y:9},
+      {type:'pad',x:44,y:9}, {type:'block',x:48,y:6,w:3,h:1},
+      {type:'spike',x:54,y:9}, {type:'spike',x:55,y:9},
+      {type:'block',x:58,y:7,w:2,h:1}, {type:'orb',x:62,y:5},
+      {type:'block',x:66,y:4,w:3,h:1}, {type:'pad',x:72,y:9},
+      {type:'block',x:76,y:6,w:4,h:1}, {type:'spike',x:82,y:9},
+      {type:'block',x:86,y:5,w:2,h:1}, {type:'orb',x:90,y:3},
+      {type:'block',x:94,y:7,w:3,h:1}, {type:'spike',x:100,y:9},
+      {type:'pad',x:104,y:9}, {type:'block',x:108,y:5,w:5,h:1},
+      {type:'spike',x:116,y:9}, {type:'block',x:120,y:7,w:4,h:1},
+      {type:'block',x:128,y:9,w:6,h:2}
+    ]
+  },
+  // 3. Polargeist-ish (orbs focus)
+  {
+    name: "Polargeist",
+    length: 140,
+    objects: [
+      ...Array.from({length:40}, (_,i)=>({type:'block',x:i*2,y:10,w:2,h:1})),
+      {type:'spike',x:8,y:9}, {type:'orb',x:12,y:7},
+      {type:'block',x:16,y:6,w:2,h:1}, {type:'spike',x:20,y:9},
+      {type:'orb',x:24,y:5}, {type:'block',x:28,y:4,w:3,h:1},
+      {type:'pad',x:34,y:9}, {type:'spike',x:38,y:9},
+      {type:'orb',x:42,y:6}, {type:'block',x:46,y:5,w:2,h:1},
+      {type:'spike',x:50,y:9}, {type:'orb',x:54,y:4},
+      {type:'block',x:58,y:3,w:3,h:1}, {type:'pad',x:64,y:9},
+      {type:'spike',x:68,y:9}, {type:'orb',x:72,y:7},
+      {type:'block',x:76,y:6,w:2,h:1}, {type:'spike',x:80,y:9},
+      {type:'orb',x:84,y:5}, {type:'block',x:88,y:4,w:4,h:1},
+      {type:'pad',x:94,y:9}, {type:'spike',x:98,y:9},
+      {type:'orb',x:102,y:6}, {type:'block',x:106,y:5,w:3,h:1},
+      {type:'spike',x:112,y:9}, {type:'orb',x:116,y:4},
+      {type:'block',x:120,y:3,w:3,h:1}, {type:'pad',x:126,y:9},
+      {type:'block',x:132,y:7,w:4,h:1},
+      {type:'block',x:140,y:9,w:6,h:2}
+    ]
+  },
+  // 4. Dry Out-ish (gravity intro)
+  {
+    name: "Dry Out",
+    length: 145,
+    objects: [
+      ...Array.from({length:40}, (_,i)=>({type:'block',x:i*2,y:10,w:2,h:1})),
+      {type:'spike',x:10,y:9}, {type:'block',x:14,y:7,w:3,h:1},
+      {type:'pad',x:20,y:9}, {type:'spike',x:24,y:9},
+      {type:'gravity',x:28,y:6}, // flip
+      {type:'block',x:30,y:2,w:6,h:1}, // ceiling after flip
+      {type:'spike',x:38,y:3, flipped:true},
+      {type:'orb',x:42,y:4}, {type:'block',x:46,y:2,w:3,h:1},
+      {type:'gravity',x:52,y:5}, // back to normal
+      {type:'block',x:54,y:8,w:4,h:1},
+      {type:'spike',x:60,y:9}, {type:'pad',x:64,y:9},
+      {type:'block',x:68,y:6,w:3,h:1}, {type:'orb',x:74,y:4},
+      {type:'spike',x:78,y:9}, {type:'block',x:82,y:7,w:2,h:1},
+      {type:'gravity',x:88,y:5},
+      {type:'block',x:90,y:2,w:5,h:1},
+      {type:'spike',x:96,y:3, flipped:true},
+      {type:'orb',x:100,y:4}, {type:'gravity',x:106,y:5},
+      {type:'block',x:108,y:7,w:4,h:1},
+      {type:'pad',x:114,y:9}, {type:'spike',x:118,y:9},
+      {type:'block',x:122,y:5,w:3,h:1}, {type:'orb',x:128,y:3},
+      {type:'block',x:134,y:8,w:4,h:1},
+      {type:'block',x:142,y:9,w:6,h:2}
+    ]
+  },
+  // 5. Base After Base-ish
+  {
+    name: "Base After Base",
+    length: 150,
+    objects: [
+      ...Array.from({length:42}, (_,i)=>({type:'block',x:i*2,y:10,w:2,h:1})),
+      {type:'spike',x:8,y:9}, {type:'spike',x:9,y:9},
+      {type:'orb',x:14,y:7}, {type:'block',x:18,y:6,w:2,h:1},
+      {type:'pad',x:24,y:9}, {type:'spike',x:28,y:9},
+      {type:'block',x:32,y:5,w:3,h:1}, {type:'orb',x:38,y:3},
+      {type:'spike',x:42,y:9}, {type:'block',x:46,y:7,w:2,h:1},
+      {type:'gravity',x:52,y:5},
+      {type:'block',x:54,y:2,w:4,h:1},
+      {type:'spike',x:60,y:3, flipped:true},
+      {type:'orb',x:64,y:4}, {type:'gravity',x:70,y:5},
+      {type:'block',x:72,y:8,w:3,h:1},
+      {type:'pad',x:78,y:9}, {type:'spike',x:82,y:9},
+      {type:'block',x:86,y:5,w:4,h:1}, {type:'orb',x:92,y:3},
+      {type:'spike',x:98,y:9}, {type:'block',x:102,y:6,w:2,h:1},
+      {type:'pad',x:108,y:9}, {type:'spike',x:112,y:9},
+      {type:'block',x:116,y:4,w:3,h:1}, {type:'orb',x:122,y:2},
+      {type:'block',x:128,y:7,w:4,h:1},
+      {type:'spike',x:134,y:9}, {type:'pad',x:138,y:9},
+      {type:'block',x:144,y:9,w:8,h:2}
+    ]
+  },
+  // 6. Can't Let Go-ish (harder)
+  {
+    name: "Can't Let Go",
+    length: 155,
+    objects: [
+      ...Array.from({length:45}, (_,i)=>({type:'block',x:i*2,y:10,w:2,h:1})),
+      {type:'spike',x:8,y:9}, {type:'orb',x:12,y:6},
+      {type:'block',x:16,y:5,w:2,h:1}, {type:'spike',x:20,y:9},
+      {type:'pad',x:24,y:9}, {type:'spike',x:28,y:9},
+      {type:'orb',x:32,y:5}, {type:'block',x:36,y:4,w:2,h:1},
+      {type:'spike',x:40,y:9}, {type:'orb',x:44,y:6},
+      {type:'block',x:48,y:5,w:3,h:1}, {type:'pad',x:54,y:9},
+      {type:'spike',x:58,y:9}, {type:'spike',x:59,y:9},
+      {type:'gravity',x:64,y:5},
+      {type:'block',x:66,y:2,w:4,h:1},
+      {type:'spike',x:72,y:3, flipped:true},
+      {type:'orb',x:76,y:4}, {type:'gravity',x:82,y:5},
+      {type:'block',x:84,y:7,w:3,h:1},
+      {type:'spike',x:90,y:9}, {type:'orb',x:94,y:5},
+      {type:'block',x:98,y:4,w:2,h:1}, {type:'pad',x:104,y:9},
+      {type:'spike',x:108,y:9}, {type:'orb',x:112,y:6},
+      {type:'block',x:116,y:5,w:3,h:1}, {type:'spike',x:122,y:9},
+      {type:'pad',x:126,y:9}, {type:'orb',x:130,y:4},
+      {type:'block',x:134,y:3,w:3,h:1},
+      {type:'spike',x:140,y:9}, {type:'block',x:144,y:6,w:4,h:1},
+      {type:'block',x:152,y:9,w:6,h:2}
+    ]
+  }
+];
+
+// These six stages retain their familiar names but use original layouts and a newly synthesized soundtrack.
+const LEVEL_AUDIO=[118,130,142,136,148,154];
+LEVELS.forEach((level,i)=>{
+  level.bpm=LEVEL_AUDIO[i];
+  level.palette=[['#07152c','#102b55','#00d9ff','#7658ff'],['#25113f','#47205f','#ffcf4a','#ff5da2'],['#092b3b','#14536a','#6df4ff','#d5ffff'],['#28113e','#57204f','#ff7a59','#ffe36e'],['#101d3d','#293d72','#ffb347','#ff4d8d'],['#240d36','#51205c','#b66cff','#ff65b5']][i];
+  // Fill the complete runway; the old sample floor stopped halfway through each course.
+  for(let x=0;x<level.length;x+=2) level.objects.push({type:'block',x,y:10,w:2,h:1});
+});
+LEVELS[0].objects.push(
+  {type:'shipPortal',x:72,y:7},{type:'block',x:74,y:1,w:18,h:1},{type:'block',x:74,y:9,w:18,h:1},
+  {type:'spike',x:80,y:8},{type:'spike',x:88,y:8},{type:'spike',x:94,y:8},{type:'shipPortal',x:98,y:7}
+);
+LEVELS[4].objects.push(
+  {type:'shipPortal',x:82,y:7},{type:'block',x:84,y:1,w:20,h:1},{type:'block',x:84,y:9,w:20,h:1},
+  {type:'spike',x:89,y:2},{type:'spike',x:95,y:2},{type:'spike',x:101,y:2},{type:'shipPortal',x:106,y:7}
+);
+// All six campaign stages are immediately selectable, just like a level browser.
+unlocked=[0,1,2,3,4,5];
+
+// ===================== PLAYER =====================
+function createPlayer(x, y) {
+  return {
+    x: x * BLOCK,
+    y: y * BLOCK,
+    vx: 6.2, // constant forward speed
+    vy: 0,
+    w: PLAYER_SIZE,
+    h: PLAYER_SIZE,
+    onGround: false,
+    gravityDir: 1, // 1 = down, -1 = up
+    dead: false,
+    rotation: 0,
+    canOrb: true,
+    orbCooldown: 0,
+    mode: 'cube',
+    thrusting: false
+  };
+}
+
+function updatePlayer(dt) {
+  if (player.dead) return;
+
+  if (player.mode === 'ship') {
+    player.vy += GRAVITY * 0.42 * player.gravityDir * dt;
+    if (player.thrusting) player.vy -= 0.58 * player.gravityDir * dt;
+    player.vy = Math.max(-8, Math.min(8, player.vy));
+  } else player.vy += GRAVITY * player.gravityDir * dt;
+
+  // Cap fall speed
+  if (player.gravityDir === 1 && player.vy > 15) player.vy = 15;
+  if (player.gravityDir === -1 && player.vy < -15) player.vy = -15;
+
+  // Move
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Rotation visual
+  if (player.mode === 'ship') player.rotation = Math.max(-35,Math.min(35,player.vy*4));
+  else if (!player.onGround) {
+    player.rotation += 8 * player.gravityDir * dt;
+  } else {
+    // snap to 90 deg
+    player.rotation = Math.round(player.rotation / 90) * 90;
+  }
+
+  // Orb cooldown
+  if (player.orbCooldown > 0) player.orbCooldown -= dt;
+
+  // Collisions
+  player.onGround = false;
+  let solid = objects.filter(o => o.type === 'block');
+
+  for (let o of solid) {
+    let ox = o.x * BLOCK, oy = o.y * BLOCK;
+    let ow = (o.w || 1) * BLOCK, oh = (o.h || 1) * BLOCK;
+
+    // AABB
+    if (player.x + player.w > ox && player.x < ox + ow &&
+        player.y + player.h > oy && player.y < oy + oh) {
+
+      // Resolve
+      let overlapX = Math.min(player.x + player.w - ox, ox + ow - player.x);
+      let overlapY = Math.min(player.y + player.h - oy, oy + oh - player.y);
+
+      if (overlapX < overlapY) {
+        // horizontal (shouldn't happen much with constant vx)
+        if (player.x + player.w/2 < ox + ow/2) player.x = ox - player.w;
+        else player.x = ox + ow;
+      } else {
+        // vertical
+        if (player.gravityDir === 1) {
+          if (player.vy > 0 && player.y + player.h - player.vy <= oy + 2) {
+            player.y = oy - player.h;
+            player.vy = 0;
+            player.onGround = true;
+          } else if (player.vy < 0) {
+            player.y = oy + oh;
+            player.vy = 0;
+          }
+        } else {
+          // inverted gravity
+          if (player.vy < 0 && player.y - player.vy >= oy + oh - 2) {
+            player.y = oy + oh;
+            player.vy = 0;
+            player.onGround = true;
+          } else if (player.vy > 0) {
+            player.y = oy - player.h;
+            player.vy = 0;
+          }
+        }
+      }
+    }
+  }
+
+  // Hazards (spikes)
+  for (let o of objects.filter(o => o.type === 'spike')) {
+    let sx = o.x * BLOCK + 4, sy = o.y * BLOCK + (o.flipped ? 0 : 8);
+    let sw = BLOCK - 8, sh = BLOCK - 8;
+    if (player.x + 6 < sx + sw && player.x + player.w - 6 > sx &&
+        player.y + 6 < sy + sh && player.y + player.h - 6 > sy) {
+      killPlayer();
+      return;
+    }
+  }
+
+  // Pads
+  for (let o of objects.filter(o => o.type === 'pad')) {
+    let px = o.x * BLOCK, py = o.y * BLOCK + BLOCK - 8;
+    if (player.x + player.w > px && player.x < px + BLOCK &&
+        player.y + player.h > py && player.y < py + 12) {
+      player.vy = JUMP_V * 1.15 * player.gravityDir;
+      player.onGround = false;
+      spawnParticles(player.x + player.w/2, player.y + player.h/2, '#ffea00');
+    }
+  }
+
+  // Orbs
+  for (let o of objects.filter(o => o.type === 'orb')) {
+    if (o.used) continue;
+    let ox = o.x * BLOCK + 8, oy = o.y * BLOCK + 8;
+    if (player.x + player.w > ox && player.x < ox + 24 &&
+        player.y + player.h > oy && player.y < oy + 24) {
+      if ((keys[' '] || keys['ArrowUp'] || mouse.down) && player.canOrb && player.orbCooldown <= 0) {
+        player.vy = JUMP_V * player.gravityDir;
+        player.onGround = false;
+        player.orbCooldown = 8;
+        o.used = true;
+        spawnParticles(ox + 12, oy + 12, '#ffea00');
+      }
+    }
+  }
+
+  // Ship portals switch movement modes.
+  for (let o of objects.filter(o => o.type === 'shipPortal')) {
+    let px=o.x*BLOCK,py=o.y*BLOCK;
+    if(player.x+player.w>px&&player.x<px+BLOCK&&player.y+player.h>py&&player.y<py+BLOCK*2&&!o.triggered){player.mode=player.mode==='ship'?'cube':'ship';player.vy=0;player.onGround=false;o.triggered=true;spawnParticles(px+20,py+40,'#ff62d6',16);}
+    if(player.x>px+BLOCK)o.triggered=false;
+  }
+  // Gravity portals
+  for (let o of objects.filter(o => o.type === 'gravity')) {
+    let gx = o.x * BLOCK, gy = o.y * BLOCK;
+    if (player.x + player.w > gx && player.x < gx + BLOCK &&
+        player.y + player.h > gy && player.y < gy + BLOCK * 2) {
+      if (!o.triggered) {
+        player.gravityDir *= -1;
+        player.vy *= 0.3;
+        o.triggered = true;
+        spawnParticles(gx + 20, gy + 40, '#00e5ff');
+      }
+    } else {
+      o.triggered = false;
+    }
+  }
+
+  // Death by falling
+  if (player.y > 20 * BLOCK || player.y < -10 * BLOCK) {
+    killPlayer();
+  }
+
+  // Progress
+  progress = Math.min(100, (player.x / (levelData.length * BLOCK)) * 100);
+  document.getElementById('progress-bar').style.width = progress + '%';
+
+  // Win
+  if (player.x > levelData.length * BLOCK - 100) {
+    completeLevel();
+  }
+}
+
+function jump() {
+  if (player && player.mode === 'cube' && player.onGround && !player.dead) {
+    player.vy = JUMP_V * player.gravityDir;
+    player.onGround = false;
+  }
+}
+
+function killPlayer() {
+  if (player.dead) return;
+  player.dead = true;
+  spawnParticles(player.x + player.w/2, player.y + player.h/2, '#ff1744', 20);
+  setTimeout(() => {
+    if (state === 'playing' || state === 'playtest') {
+      showDeathScreen();
+    }
+  }, 400);
+}
+
+function completeLevel() {
+  state = 'complete';
+  if (currentLevelId < 6 && !unlocked.includes(currentLevelId + 1)) {
+    unlocked.push(currentLevelId + 1);
+    localStorage.setItem('geodash_unlocked', JSON.stringify(unlocked));
+  }
+  document.getElementById('pause-title').textContent = 'Level Complete!';
+  document.getElementById('pause-stats').textContent = `Attempts: ${attempt}  |  Progress: 100%`;
+  document.getElementById('pause-menu').classList.remove('hidden');
+  document.querySelector('#pause-menu .btn').textContent = 'Next / Menu';
+}
+
+// ===================== PARTICLES =====================
+function spawnParticles(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 8,
+      vy: (Math.random() - 0.5) * 8,
+      life: 30 + Math.random() * 20,
+      color,
+      size: 3 + Math.random() * 4
+    });
+  }
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    let p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.2;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+// ===================== RENDERING =====================
+function drawPlayer() {
+  ctx.save();
+  ctx.translate(player.x - camera.x + player.w/2, player.y - camera.y + player.h/2);
+  ctx.rotate(player.rotation * Math.PI / 180);
+
+  if(player.mode==='ship'){
+    ctx.fillStyle=icon.primary;ctx.strokeStyle=icon.secondary;ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-player.w/2,-player.h/2);ctx.lineTo(player.w/2,0);ctx.lineTo(-player.w/2,player.h/2);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle=icon.trail||'#fff';ctx.beginPath();ctx.moveTo(-player.w/2,-7);ctx.lineTo(-player.w/2-12,0);ctx.lineTo(-player.w/2,7);ctx.fill();ctx.restore();return;
+  }
+  // body
+  ctx.fillStyle = icon.primary;
+  ctx.strokeStyle = icon.secondary;
+  ctx.lineWidth = 3;
+
+  if (icon.shape === 0) { // cube
+    ctx.fillRect(-player.w/2, -player.h/2, player.w, player.h);
+    ctx.strokeRect(-player.w/2, -player.h/2, player.w, player.h);
+  } else if (icon.shape === 1) { // circle
+    ctx.beginPath();
+    ctx.arc(0, 0, player.w/2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if(icon.shape===2){ctx.beginPath();ctx.moveTo(0,-player.h/2);ctx.lineTo(player.w/2,0);ctx.lineTo(0,player.h/2);ctx.lineTo(-player.w/2,0);ctx.closePath();ctx.fill();ctx.stroke();}
+  else if(icon.shape===3){ctx.beginPath();ctx.moveTo(0,-player.h/2);ctx.lineTo(player.w/2,player.h/2);ctx.lineTo(-player.w/2,player.h/2);ctx.closePath();ctx.fill();ctx.stroke();}
+  else {ctx.beginPath();for(let i=0;i<6;i++){const a=Math.PI/3*i-Math.PI/2,px=Math.cos(a)*player.w/2,py=Math.sin(a)*player.h/2;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}ctx.closePath();ctx.fill();ctx.stroke();}
+
+  // eye
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(6, -4, 5, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(7, -4, 2.5, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawObject(o) {
+  let x = o.x * BLOCK - camera.x;
+  let y = o.y * BLOCK - camera.y;
+  let w = (o.w || 1) * BLOCK;
+  let h = (o.h || 1) * BLOCK;
+
+  if (o.type === 'block') {
+    const palette=levelData&&levelData.palette?levelData.palette:activePalette;
+    ctx.fillStyle=palette[1];ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle=palette[2];
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    // grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    for (let i = 1; i < (o.w || 1); i++) {
+      ctx.beginPath(); ctx.moveTo(x + i*BLOCK, y); ctx.lineTo(x + i*BLOCK, y + h); ctx.stroke();
+    }
+  } else if (o.type === 'spike') {
+    ctx.fillStyle = '#ff1744';
+    ctx.beginPath();
+    if (o.flipped) {
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + BLOCK/2, y + BLOCK);
+      ctx.lineTo(x + BLOCK, y);
+    } else {
+      ctx.moveTo(x, y + BLOCK);
+      ctx.lineTo(x + BLOCK/2, y);
+      ctx.lineTo(x + BLOCK, y + BLOCK);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else if (o.type === 'orb') {
+    if (o.used) return;
+    ctx.beginPath();
+    ctx.arc(x + BLOCK/2, y + BLOCK/2, 14, 0, Math.PI*2);
+    ctx.fillStyle = '#ffea00';
+    ctx.fill();
+    ctx.strokeStyle = '#fff59d';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // glow
+    ctx.beginPath();
+    ctx.arc(x + BLOCK/2, y + BLOCK/2, 18, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(255,234,0,0.3)';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+  } else if (o.type === 'pad') {
+    ctx.fillStyle = '#ffea00';
+    ctx.fillRect(x + 2, y + BLOCK - 10, BLOCK - 4, 10);
+    ctx.fillStyle = '#fff59d';
+    ctx.fillRect(x + 6, y + BLOCK - 7, BLOCK - 12, 4);
+  } else if (o.type === 'shipPortal') {
+    ctx.strokeStyle='#ff62d6';ctx.lineWidth=4;ctx.fillStyle='rgba(255,98,214,.16)';ctx.fillRect(x+5,y+4,BLOCK-10,BLOCK*2-8);ctx.strokeRect(x+5,y+4,BLOCK-10,BLOCK*2-8);ctx.fillStyle='#ffb3e8';ctx.font='bold 22px Arial';ctx.textAlign='center';ctx.fillText('➤',x+20,y+47);
+  } else if (o.type === 'gravity') {
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 4, y + 4, BLOCK - 8, BLOCK * 2 - 8);
+    ctx.fillStyle = 'rgba(0,229,255,0.15)';
+    ctx.fillRect(x + 4, y + 4, BLOCK - 8, BLOCK * 2 - 8);
+    ctx.fillStyle = '#00e5ff';
+    ctx.font = '20px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('⇅', x + BLOCK/2, y + BLOCK + 6);
+  }
+}
+
+function drawBackground() {
+  const palette=levelData&&levelData.palette?levelData.palette:activePalette;
+  const phase=levelData?Math.floor(progress/25)%2:0;
+  let grad=ctx.createLinearGradient(0,0,0,canvas.height);
+  grad.addColorStop(0,palette[phase]);grad.addColorStop(1,palette[(phase+1)%2]);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle=palette[2]+'44';ctx.lineWidth=1;const off=(camera.x*.22)%80;
+  for(let gx=-off;gx<canvas.width;gx+=80){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,canvas.height);ctx.stroke();}
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let i = 0; i < 30; i++) {
+    let sx = ((i * 137 - camera.x * 0.3) % (canvas.width + 100)) - 50;
+    let sy = (i * 97) % canvas.height;
+    ctx.fillRect(sx, sy, 40, 40);
+  }
+}
+
+function render() {
+  drawBackground();
+
+  // ground line visual
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.beginPath();
+  ctx.moveTo(0, 10*BLOCK - camera.y);
+  ctx.lineTo(canvas.width, 10*BLOCK - camera.y);
+  ctx.stroke();
+
+  // objects
+  for (let o of objects) {
+    // culling
+    let ox = o.x * BLOCK - camera.x;
+    if (ox > -100 && ox < canvas.width + 100) {
+      drawObject(o);
+    }
+  }
+
+  // player
+  if (player) drawPlayer();
+
+  // particles
+  for (let p of particles) {
+    ctx.globalAlpha = p.life / 40;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - camera.x, p.y - camera.y, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // editor grid
+  if (state === 'editor') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    let startX = Math.floor(camera.x / BLOCK) * BLOCK;
+    let startY = Math.floor(camera.y / BLOCK) * BLOCK;
+    for (let x = startX; x < camera.x + canvas.width; x += BLOCK) {
+      ctx.beginPath(); ctx.moveTo(x - camera.x, 0); ctx.lineTo(x - camera.x, canvas.height); ctx.stroke();
+    }
+    for (let y = startY; y < camera.y + canvas.height; y += BLOCK) {
+      ctx.beginPath(); ctx.moveTo(0, y - camera.y); ctx.lineTo(canvas.width, y - camera.y); ctx.stroke();
+    }
+  }
+}
+
+// ===================== GAME LOOP =====================
+function gameLoop(timestamp) {
+  let dt = Math.min((timestamp - lastTime) / 16.67, 2); // normalize to ~60fps
+  lastTime = timestamp;
+
+  if (state === 'playing' || state === 'playtest') {
+    const held=!!(keys[' ']||keys['ArrowUp']||keys['w']||mouse.down);
+    if(player){player.thrusting=player.mode==='ship'&&held;if(player.mode==='cube'&&held)jump();}
+    updatePlayer(dt);scheduleBeatMusic();
+    updateParticles();
+
+    // camera
+    camera.x += (player.x - canvas.width * 0.35 - camera.x) * CAM_LERP;
+    camera.y += (player.y - canvas.height * 0.55 - camera.y) * CAM_LERP;
+  } else if (state === 'editor') {
+    // free camera
+    if (keys['a'] || keys['ArrowLeft']) camera.x -= 8;
+    if (keys['d'] || keys['ArrowRight']) camera.x += 8;
+    if (keys['w'] || keys['ArrowUp']) camera.y -= 8;
+    if (keys['s'] || keys['ArrowDown']) camera.y += 8;
+  }
+
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+// ===================== UI & MENUS =====================
+function showMainMenu() {
+  state = 'menu';
+  hideAllMenus();
+  document.getElementById('main-menu').classList.remove('hidden');
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('attempt-counter').classList.add('hidden');
+  document.getElementById('progress-bar').classList.add('hidden');
+  document.getElementById('music-toggle').classList.add('hidden');
+  document.getElementById('editor-ui').classList.add('hidden');
+}
+
+function hideAllMenus() {
+  document.querySelectorAll('.menu, .overlay').forEach(el => el.classList.add('hidden'));
+}
+
+function showLevelSelect() {
+  hideAllMenus();
+  const grid = document.getElementById('level-grid');
+  grid.innerHTML = '';
+  LEVELS.forEach((lvl,i)=>{
+    const btn=document.createElement('button');btn.className='level-btn';
+    btn.style.background=`linear-gradient(145deg,${lvl.palette[0]},${lvl.palette[1]})`;
+    btn.style.borderColor=lvl.palette[2];
+    btn.innerHTML=`${i+1}<div class="stars">${lvl.name}</div>`;
+    btn.onclick=()=>startLevel(i);grid.appendChild(btn);
+  });
+  document.getElementById('level-select').classList.remove('hidden');
+}
+
+function startLevel(id) {
+  currentLevelId = id;
+  levelData = LEVELS[id];
+  objects = JSON.parse(JSON.stringify(levelData.objects)); // deep copy
+  // reset used flags
+  objects.forEach(o => { o.used = false; o.triggered = false; });
+  player = createPlayer(2, 8);
+  camera = { x: 0, y: 0 };
+  attempt = 1;
+  progress = 0;
+  particles = [];
+  state = 'playing';
+  hideAllMenus();
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('hud').textContent = levelData.name;
+  document.getElementById('attempt-counter').classList.remove('hidden');
+  document.getElementById('attempt-counter').textContent = `Attempt ${attempt}`;
+  document.getElementById('progress-bar').classList.remove('hidden');
+  document.getElementById('progress-bar').style.width = '0%';
+  document.getElementById('music-toggle').classList.remove('hidden');startMusic();
+}
+
+function retryLevel() {
+  if (state === 'playtest') {
+    playTestEditor();
+    return;
+  }
+  objects = JSON.parse(JSON.stringify(levelData.objects));
+  objects.forEach(o => { o.used = false; o.triggered = false; });
+  player = createPlayer(2, 8);
+  camera = { x: 0, y: 0 };
+  startMusic();
+  attempt++;
+  progress = 0;
+  particles = [];
+  state = 'playing';
+  document.getElementById('pause-menu').classList.add('hidden');
+  document.getElementById('attempt-counter').textContent = `Attempt ${attempt}`;
+  document.getElementById('progress-bar').style.width = '0%';
+}
+
+function showDeathScreen() {
+  state = 'dead';
+  document.getElementById('pause-title').textContent = 'Crashed!';
+  document.getElementById('pause-stats').textContent = `Progress: ${progress.toFixed(1)}%  |  Attempt ${attempt}`;
+  document.getElementById('pause-menu').classList.remove('hidden');
+  document.querySelector('#pause-menu .btn').textContent = 'Resume'; // will be retry actually
+}
+
+function resumeGame() {
+  if (state === 'dead' || state === 'complete') {
+    if (state === 'complete') {
+      exitToMenu();
+    } else {
+      retryLevel();
+    }
+  } else {
+    state = 'playing';
+    document.getElementById('pause-menu').classList.add('hidden');
+  }
+}
+
+function exitToMenu() {
+  showMainMenu();
+}
+
+// ===================== ICON KIT =====================
+const COLORS = ['#00e5ff','#7c4dff','#ff1744','#ffea00','#00e676','#ff9100','#f50057','#ffffff','#212121','#e040fb','#18ffff','#76ff03'];
+
+function openIconKit() {
+  hideAllMenus();
+  document.getElementById('icon-kit').classList.remove('hidden');
+  const pCont = document.getElementById('primary-colors');
+  const sCont = document.getElementById('secondary-colors');
+  pCont.innerHTML = ''; sCont.innerHTML = '';
+  COLORS.forEach(c => {
+    let s1 = document.createElement('div');
+    s1.className = 'color-swatch' + (c === icon.primary ? ' selected' : '');
+    s1.style.background = c;
+    s1.onclick = () => { icon.primary = c; openIconKit(); };
+    pCont.appendChild(s1);
+
+    let s2 = document.createElement('div');
+    s2.className = 'color-swatch' + (c === icon.secondary ? ' selected' : '');
+    s2.style.background = c;
+    s2.onclick = () => { icon.secondary = c; openIconKit(); };
+    sCont.appendChild(s2);
+  });
+  drawIconPreview();
+}
+
+function setShape(s) {
+  icon.shape = s;
+  drawIconPreview();
+}
+
+function drawIconPreview() {
+  const p = document.getElementById('icon-preview');
+  const pctx = p.getContext('2d');
+  pctx.clearRect(0,0,64,64);
+  pctx.save();
+  pctx.translate(32,32);
+  pctx.fillStyle = icon.primary;
+  pctx.strokeStyle = icon.secondary;
+  pctx.lineWidth = 3;
+  if (icon.shape === 0) {
+    pctx.fillRect(-20,-20,40,40);
+    pctx.strokeRect(-20,-20,40,40);
+  } else if (icon.shape === 1) {
+    pctx.beginPath(); pctx.arc(0,0,20,0,Math.PI*2); pctx.fill(); pctx.stroke();
+  } else if(icon.shape===2){pctx.beginPath();pctx.moveTo(0,-20);pctx.lineTo(20,0);pctx.lineTo(0,20);pctx.lineTo(-20,0);pctx.closePath();pctx.fill();pctx.stroke();}
+  else if(icon.shape===3){pctx.beginPath();pctx.moveTo(0,-20);pctx.lineTo(20,20);pctx.lineTo(-20,20);pctx.closePath();pctx.fill();pctx.stroke();}
+  else {pctx.beginPath();for(let i=0;i<6;i++){const a=Math.PI/3*i-Math.PI/2,x=Math.cos(a)*20,y=Math.sin(a)*20;i?pctx.lineTo(x,y):pctx.moveTo(x,y);}pctx.closePath();pctx.fill();pctx.stroke();}
+  pctx.fillStyle = '#fff';
+  pctx.beginPath(); pctx.arc(6,-4,5,0,Math.PI*2); pctx.fill();
+  pctx.fillStyle = '#111';
+  pctx.beginPath(); pctx.arc(7,-4,2.5,0,Math.PI*2); pctx.fill();
+  pctx.restore();
+}
+
+function saveIcon(){localStorage.setItem('geodash_icon',JSON.stringify(icon));}
+function startMusic(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;if(!audioCtx)audioCtx=new AC();if(audioCtx.state==='suspended')audioCtx.resume();musicStep=0;nextMusicTime=audioCtx.currentTime+.05;}catch(e){console.warn(e);}}
+function tone(freq,time,duration,type,gain){if(!audioCtx||!musicEnabled)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,time);g.gain.setValueAtTime(.0001,time);g.gain.exponentialRampToValueAtTime(gain,time+.008);g.gain.exponentialRampToValueAtTime(.0001,time+duration);o.connect(g);g.connect(audioCtx.destination);o.start(time);o.stop(time+duration+.02);}
+function scheduleBeatMusic(){if(!audioCtx||!musicEnabled||!levelData)return;const beat=60/(levelData.bpm||120),step=beat/2;while(nextMusicTime<audioCtx.currentTime+.09){const n=musicStep%16;if(n%4===0)tone(58,nextMusicTime,.12,'sine',.2);if(n%4===2)tone(170,nextMusicTime,.05,'triangle',.03);if(n%4===0||n%4===2)tone([110,130.81,146.83,164.81][Math.floor(musicStep/16)%4],nextMusicTime,.18,'sawtooth',.025);if(n%2)tone([440,523.25,587.33,659.25][(n+Math.floor(musicStep/8))%4],nextMusicTime,.06,'square',.012);musicStep++;nextMusicTime+=step;}}
+function toggleMusic(){musicEnabled=!musicEnabled;document.getElementById('music-toggle').textContent='♫ Music: '+(musicEnabled?'On':'Off');if(musicEnabled)startMusic();}
+
+// ===================== EDITOR =====================
+function openEditor() {
+  state = 'editor';
+  hideAllMenus();
+  document.getElementById('editor-ui').classList.remove('hidden');
+  editorObjects = [];
+  // add long ground
+  for (let i = 0; i < 80; i++) {
+    editorObjects.push({type:'block', x:i, y:10, w:1, h:1});
+  }
+  objects = editorObjects;
+  camera = { x: 0, y: 0 };
+  player = null;
+  // tool buttons
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      editorTool = btn.dataset.tool;
+    };
+  });
+}
+
+function placeEditorObject(mx, my) {
+  let bx = Math.floor((mx + camera.x) / BLOCK);
+  let by = Math.floor((my + camera.y) / BLOCK);
+
+  if (editorTool === 'erase') {
+    editorObjects = editorObjects.filter(o => !(o.x === bx && o.y === by));
+  } else {
+    // remove existing at pos
+    editorObjects = editorObjects.filter(o => !(o.x === bx && o.y === by));
+    let obj = { type: editorTool, x: bx, y: by };
+    if (editorTool === 'block') { obj.w = 1; obj.h = 1; }
+    editorObjects.push(obj);
+  }
+  objects = editorObjects;
+}
+
+function playTestEditor() {
+  levelData = { name: "Custom", length: 80, objects: JSON.parse(JSON.stringify(editorObjects)) };
+  objects = JSON.parse(JSON.stringify(editorObjects));
+  objects.forEach(o => { o.used = false; o.triggered = false; });
+  player = createPlayer(2, 8);
+  camera = { x: 0, y: 0 };
+  attempt = 1;
+  progress = 0;
+  particles = [];
+  state = 'playtest';
+  document.getElementById('editor-ui').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('hud').textContent = 'Playtest';
+  document.getElementById('music-toggle').classList.remove('hidden');startMusic();
+  document.getElementById('attempt-counter').classList.remove('hidden');
+  document.getElementById('progress-bar').classList.remove('hidden');
+  document.getElementById('music-toggle').classList.remove('hidden');startMusic();
+}
+
+function saveCustomLevel() {
+  const name = prompt('Level name:', 'My Level ' + (customLevels.length + 1));
+  if (!name) return;
+  customLevels.push({
+    name,
+    length: Math.max(80,...editorObjects.map(o=>o.x+1)),
+    bpm:120,palette:['#07152c','#102b55','#00d9ff','#7658ff'],
+    objects: JSON.parse(JSON.stringify(editorObjects)),
+    date: Date.now()
+  });
+  localStorage.setItem('geodash_customs', JSON.stringify(customLevels));
+  alert('Level saved!');
+}
+
+function exitEditor() {
+  showMainMenu();
+}
+
+function showCustomLevels() {
+  hideAllMenus();
+  const list = document.getElementById('custom-list');
+  list.innerHTML = '';
+  if (customLevels.length === 0) {
+    list.innerHTML = '<p style="color:#888">No custom levels yet. Make one in the Editor!</p>';
+  } else {
+    customLevels.forEach((lvl, i) => {
+      const div = document.createElement('div');
+      div.style.margin = '8px';
+      div.innerHTML = `<button class="btn" style="min-width:250px" onclick="playCustom(${i})">${lvl.name}</button>
+                      <button class="btn danger" style="min-width:60px;padding:8px" onclick="deleteCustom(${i})">✕</button>`;
+      list.appendChild(div);
+    });
+  }
+  document.getElementById('custom-levels').classList.remove('hidden');
+}
+
+function playCustom(i) {
+  const lvl = customLevels[i];
+  currentLevelId = -1;
+  levelData = lvl;
+  objects = JSON.parse(JSON.stringify(lvl.objects));
+  objects.forEach(o => { o.used = false; o.triggered = false; });
+  player = createPlayer(2, 8);
+  camera = { x: 0, y: 0 };
+  attempt = 1;
+  progress = 0;
+  particles = [];
+  state = 'playing';
+  hideAllMenus();
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('hud').textContent = lvl.name;
+  document.getElementById('attempt-counter').classList.remove('hidden');
+  document.getElementById('progress-bar').classList.remove('hidden');
+}
+
+function deleteCustom(i) {
+  if (confirm('Delete this level?')) {
+    customLevels.splice(i, 1);
+    localStorage.setItem('geodash_customs', JSON.stringify(customLevels));
+    showCustomLevels();
+  }
+}
+
+// ===================== INPUT =====================
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === ' ' || e.key === 'ArrowUp') e.preventDefault();
+  if (e.key === 'Escape') {
+    if (state === 'playing' || state === 'playtest') {
+      state = 'paused';
+      document.getElementById('pause-title').textContent = 'Paused';
+      document.getElementById('pause-stats').textContent = `Progress: ${progress.toFixed(1)}%`;
+      document.getElementById('pause-menu').classList.remove('hidden');
+    } else if (state === 'paused') {
+      resumeGame();
+    }
+  }
+  if (e.key === 'r' || e.key === 'R') {
+    if (state === 'playing' || state === 'dead' || state === 'playtest') retryLevel();
+  }
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+window.addEventListener('pointerdown',()=>{if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();},{once:true});
+
+canvas.addEventListener('mousedown', e => {
+  mouse.down = true;
+  if (state === 'editor') {
+    const rect = canvas.getBoundingClientRect();
+    placeEditorObject(e.clientX - rect.left, e.clientY - rect.top);
+  }
+});
+canvas.addEventListener('mouseup', () => mouse.down = false);
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+  if (mouse.down && state === 'editor') {
+    placeEditorObject(mouse.x, mouse.y);
+  }
+});
+
+// touch support
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  mouse.down = true;
+  if (state === 'editor') {
+    const rect = canvas.getBoundingClientRect();
+    const t = e.touches[0];
+    placeEditorObject(t.clientX - rect.left, t.clientY - rect.top);
+  }
+}, {passive:false});
+canvas.addEventListener('touchend', () => mouse.down = false);
+
+// ===================== INIT =====================
+// load saved icon
+const savedIcon = localStorage.getItem('geodash_icon');
+if (savedIcon) icon = JSON.parse(savedIcon);
+
+showMainMenu();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
