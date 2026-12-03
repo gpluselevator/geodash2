@@ -432,7 +432,22 @@ const LEVELS = [
 
 // These six stages retain their familiar names but use original layouts and a newly synthesized soundtrack.
 const LEVEL_AUDIO=[118,130,142,136,148,154];
-LEVELS.forEach((level,i)=>{level.bpm=LEVEL_AUDIO[i];level.palette=[['#07152c','#102b55','#00d9ff','#7658ff'],['#25113f','#47205f','#ffcf4a','#ff5da2'],['#092b3b','#14536a','#6df4ff','#d5ffff'],['#28113e','#57204f','#ff7a59','#ffe36e'],['#101d3d','#293d72','#ffb347','#ff4d8d'],['#240d36','#51205c','#b66cff','#ff65b5']][i];});
+LEVELS.forEach((level,i)=>{
+  level.bpm=LEVEL_AUDIO[i];
+  level.palette=[['#07152c','#102b55','#00d9ff','#7658ff'],['#25113f','#47205f','#ffcf4a','#ff5da2'],['#092b3b','#14536a','#6df4ff','#d5ffff'],['#28113e','#57204f','#ff7a59','#ffe36e'],['#101d3d','#293d72','#ffb347','#ff4d8d'],['#240d36','#51205c','#b66cff','#ff65b5']][i];
+  // Fill the complete runway; the old sample floor stopped halfway through each course.
+  for(let x=0;x<level.length;x+=2) level.objects.push({type:'block',x,y:10,w:2,h:1});
+});
+LEVELS[0].objects.push(
+  {type:'shipPortal',x:72,y:5},{type:'block',x:74,y:1,w:18,h:1},{type:'block',x:74,y:9,w:18,h:1},
+  {type:'spike',x:80,y:8},{type:'spike',x:88,y:8},{type:'spike',x:94,y:8},{type:'shipPortal',x:98,y:5}
+);
+LEVELS[4].objects.push(
+  {type:'shipPortal',x:82,y:5},{type:'block',x:84,y:1,w:20,h:1},{type:'block',x:84,y:9,w:20,h:1},
+  {type:'spike',x:89,y:2},{type:'spike',x:95,y:2},{type:'spike',x:101,y:2},{type:'shipPortal',x:106,y:5}
+);
+// All six campaign stages are immediately selectable, just like a level browser.
+unlocked=[0,1,2,3,4,5];
 
 // ===================== PLAYER =====================
 function createPlayer(x, y) {
@@ -458,30 +473,30 @@ function updatePlayer(dt) {
   if (player.dead) return;
 
   if (player.mode === 'ship') {
-    player.vy += GRAVITY * 0.42 * player.gravityDir;
-    if (player.thrusting) player.vy -= 0.58 * player.gravityDir;
+    player.vy += GRAVITY * 0.42 * player.gravityDir * dt;
+    if (player.thrusting) player.vy -= 0.58 * player.gravityDir * dt;
     player.vy = Math.max(-8, Math.min(8, player.vy));
-  } else player.vy += GRAVITY * player.gravityDir;
+  } else player.vy += GRAVITY * player.gravityDir * dt;
 
   // Cap fall speed
   if (player.gravityDir === 1 && player.vy > 15) player.vy = 15;
   if (player.gravityDir === -1 && player.vy < -15) player.vy = -15;
 
   // Move
-  player.x += player.vx;
-  player.y += player.vy;
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
 
   // Rotation visual
   if (player.mode === 'ship') player.rotation = Math.max(-35,Math.min(35,player.vy*4));
   else if (!player.onGround) {
-    player.rotation += 8 * player.gravityDir;
+    player.rotation += 8 * player.gravityDir * dt;
   } else {
     // snap to 90 deg
     player.rotation = Math.round(player.rotation / 90) * 90;
   }
 
   // Orb cooldown
-  if (player.orbCooldown > 0) player.orbCooldown--;
+  if (player.orbCooldown > 0) player.orbCooldown -= dt;
 
   // Collisions
   player.onGround = false;
@@ -707,9 +722,9 @@ function drawObject(o) {
   let h = (o.h || 1) * BLOCK;
 
   if (o.type === 'block') {
-    ctx.fillStyle = '#1a237e';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#3949ab';
+    const palette=levelData&&levelData.palette?levelData.palette:activePalette;
+    ctx.fillStyle=palette[1];ctx.fillRect(x,y,w,h);
+    ctx.strokeStyle=palette[2];
     ctx.lineWidth = 2;
     ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
     // grid lines
@@ -875,14 +890,12 @@ function showLevelSelect() {
   hideAllMenus();
   const grid = document.getElementById('level-grid');
   grid.innerHTML = '';
-  LEVELS.forEach((lvl, i) => {
-    const btn = document.createElement('button');
-    btn.className = 'level-btn' + (unlocked.includes(i) ? '' : ' locked');
-    btn.innerHTML = `${i+1}<div class="stars">${unlocked.includes(i) ? '★' : '🔒'}</div>`;
-    if (unlocked.includes(i)) {
-      btn.onclick = () => startLevel(i);
-    }
-    grid.appendChild(btn);
+  LEVELS.forEach((lvl,i)=>{
+    const btn=document.createElement('button');btn.className='level-btn';
+    btn.style.background=`linear-gradient(145deg,${lvl.palette[0]},${lvl.palette[1]})`;
+    btn.style.borderColor=lvl.palette[2];
+    btn.innerHTML=`${i+1}<div class="stars">${lvl.name}</div>`;
+    btn.onclick=()=>startLevel(i);grid.appendChild(btn);
   });
   document.getElementById('level-select').classList.remove('hidden');
 }
@@ -918,6 +931,7 @@ function retryLevel() {
   objects.forEach(o => { o.used = false; o.triggered = false; });
   player = createPlayer(2, 8);
   camera = { x: 0, y: 0 };
+  startMusic();
   attempt++;
   progress = 0;
   particles = [];
